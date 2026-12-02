@@ -118,3 +118,5 @@ dmypy.json
 
 # Profiling data
 *.prof
+
+netcdf/
