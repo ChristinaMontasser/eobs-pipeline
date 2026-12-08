@@ -10,7 +10,7 @@ from rdflib import Namespace, URIRef
 # BASE PATHS
 # ============================================================================
 BASE_DIR = Path(__file__).parent.parent
-NETCDF_DIR = BASE_DIR / "netcdf"
+NETCDF_DIR = BASE_DIR / "netcdf" / "34_025"
 OUTPUT_DIR = BASE_DIR / "ttl"
 OUTPUT_DIR.mkdir(exist_ok=True)
 
@@ -138,6 +138,16 @@ VARIABLE_MAPPINGS = {
         "unit_label": "°C",
         "sensor_type": "Thermometer",
         "phenomenon": "MaximumAirTemperature"
+    },
+    "pp": {
+        "name": "sea_level_pressure",
+        "label": "Sea Level Pressure",
+        "description": "Daily mean sea level pressure",
+        "cf_standard_name": "air_pressure_at_sea_level",
+        "unit": URIRef(f"{QUDT_UNIT}HectoPa"),
+        "unit_label": "hPa",
+        "sensor_type": "Barometer",
+        "phenomenon": "SeaLevelPressure"
     }
 }
 
@@ -145,13 +155,13 @@ VARIABLE_MAPPINGS = {
 # NETCDF FILE PATTERNS
 # ============================================================================
 NETCDF_FILES = {
-    "fg": "fg_ens_mean_0.25deg_reg_v31.0e.nc",
-    "hu": "hu_ens_mean_0.25deg_reg_v31.0e.nc",
-    "qq": "qq_ens_mean_0.25deg_reg_v31.0e.nc",
-    "rr": "rr_ens_mean_0.25deg_reg_v31.0e (1).nc",
-    "tg": "tg_ens_mean_0.25deg_reg_v31.0e.nc",
-    "tn": "tn_ens_mean_0.25deg_reg_v31.0e.nc",
-    "tx": "tx_ens_mean_0.25deg_reg_v31.0e.nc"
+    "hu": "hu_ens_mean_0.25deg_reg_v34.0e.nc",
+    "pp": "pp_ens_mean_0.25deg_reg_v34.0e.nc",
+    "qq": "qq_ens_mean_0.25deg_reg_v34.0e.nc",
+    "rr": "rr_ens_mean_0.25deg_reg_v34.0e.nc",
+    "tg": "tg_ens_mean_0.25deg_reg_v34.0e.nc",
+    "tn": "tn_ens_mean_0.25deg_reg_v34.0e.nc",
+    "tx": "tx_ens_mean_0.25deg_reg_v34.0e.nc"
 }
 
 # ============================================================================
@@ -163,13 +173,13 @@ START_YEAR = 1950
 END_YEAR = 2024
 
 # List of all variables to process
-VARIABLES = ["fg", "hu", "qq", "rr", "tg", "tn", "tx"]
+VARIABLES = ["hu", "pp", "qq", "rr", "tg", "tn", "tx"]
 
 # Variable-specific start years (based on data availability)
 # Pipeline will dynamically skip variables with no data for a given batch
 VARIABLE_START_YEARS = {
-    'fg': 1980,  # Wind speed starts from 1980
     'hu': 1950,
+    'pp': 1950,
     'qq': 1950,
     'rr': 1950,
     'tg': 1950,
@@ -208,9 +218,9 @@ REQUIRED_PROPERTIES = [
 # E-OBS DATASET METADATA
 # ============================================================================
 EOBS_METADATA = {
-    "title": "E-OBS Ensemble Mean Climate Data v31.0e",
+    "title": "E-OBS Ensemble Mean Climate Data v34.0e",
     "description": "High-resolution gridded climate data for Europe from the E-OBS dataset",
-    "version": "31.0e",
+    "version": "34.0e",
     "resolution": "0.25 degrees",
     "temporal_coverage": "1950-2024",
     "spatial_coverage": "Europe",

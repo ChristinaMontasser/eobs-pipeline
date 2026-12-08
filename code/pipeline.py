@@ -113,6 +113,8 @@ class ClimateKGPipeline:
     ) -> Optional[Path]:
         """
         Process a time batch with all available variables merged into one TTL file.
+        Uses optimized location-based processing: creates location geometry once,
+        then reuses it across all variable observations at that location.
         
         Args:
             year_start: Starting year
@@ -135,14 +137,17 @@ class ClimateKGPipeline:
             variables_processed = []
             variables_skipped = []
             
-            # Process each variable for this time period
+            # Optimization: Process all variables simultaneously at each location
+            # This creates location geometry once and reuses it across all observations
+            # First, initialize NetCDF readers for all variables
+            readers = {}
+            variable_data_iterators = {}
+            
             for variable_code in self.variables:
-                logger.info(f"  Processing variable: {variable_code.upper()}")
-                
                 # Check if variable has data for this period
                 var_start_year = VARIABLE_START_YEARS.get(variable_code, START_YEAR)
                 if year_end < var_start_year:
-                    logger.warning(f"    ⚠️  Skipping {variable_code} - no data before {var_start_year}")
+                    logger.warning(f"  ⚠️  Skipping {variable_code} - no data before {var_start_year}")
                     variables_skipped.append(variable_code)
                     continue
                 
@@ -157,51 +162,125 @@ class ClimateKGPipeline:
                         year_end
                     )
                     
-                    # Open NetCDF reader
-                    with NetCDFReader(variable_code) as reader:
-                        # Extract observations
-                        observation_count = 0
-                        
-                        for obs_data in reader.extract_observations(
+                    # Open NetCDF reader and store for concurrent access
+                    reader = NetCDFReader(variable_code)
+                    readers[variable_code] = reader
+                    
+                    # Create iterator for this variable's observations
+                    variable_data_iterators[variable_code] = {
+                        'reader': reader,
+                        'dataset_uri': var_dataset_uri,
+                        'iterator': reader.extract_observations(
                             year_start=actual_start,
                             year_end=year_end,
                             spatial_sample=self.spatial_sample
-                        ):
-                            # Create RDF observation
-                            rdf_builder.create_observation(
-                                variable_code=variable_code,
-                                lat=obs_data['lat'],
-                                lon=obs_data['lon'],
-                                timestamp=obs_data['timestamp'],
-                                value=obs_data['value'],
-                                dataset_uri=var_dataset_uri
-                            )
-                            
-                            observation_count += 1
-                            total_observations += 1
-                            
-                            # Progress logging
-                            if total_observations % 10000 == 0:
-                                logger.info(f"    Processed {total_observations:,} total observations...")
-                        
-                        if observation_count > 0:
-                            logger.info(f"    ✅ Added {observation_count:,} observations for {variable_code}")
-                            variables_processed.append(variable_code)
-                        else:
-                            logger.warning(f"    ⚠️  No observations for {variable_code} in this period")
-                            variables_skipped.append(variable_code)
-                
+                        ),
+                        'observations': [],
+                        'ready': True
+                    }
+                    
                 except FileNotFoundError as e:
-                    logger.warning(f"    ⚠️  NetCDF file not found for {variable_code}: {e}")
+                    logger.warning(f"  ⚠️  NetCDF file not found for {variable_code}: {e}")
                     variables_skipped.append(variable_code)
                     continue
                 except Exception as e:
-                    logger.error(f"    ❌ Error processing {variable_code}: {e}")
+                    logger.error(f"  ❌ Error initializing {variable_code}: {e}")
                     variables_skipped.append(variable_code)
                     continue
             
+            # Process observations by location, iterating through all variables simultaneously
+            location_cache = {}  # Cache location URIs by (lat, lon)
+            location_observation_count = {}
+            
+            # Iterate through observations, grouping by location
+            processing_complete = False
+            location_count = 0
+            
+            while not processing_complete:
+                processing_complete = True
+                current_location = None
+                current_location_obs = {}
+                
+                # Try to get one observation from each active variable iterator
+                for variable_code, var_data in variable_data_iterators.items():
+                    if not var_data['ready']:
+                        continue
+                    
+                    # Get buffered observation or fetch new one
+                    if var_data['observations']:
+                        obs_data = var_data['observations'].pop(0)
+                    else:
+                        try:
+                            obs_data = next(var_data['iterator'])
+                            processing_complete = False
+                        except StopIteration:
+                            var_data['ready'] = False
+                            continue
+                    
+                    # Track location
+                    location_key = (round(obs_data['lat'], 2), round(obs_data['lon'], 2))
+                    
+                    if current_location is None:
+                        current_location = location_key
+                    
+                    # Store observation for this location
+                    if location_key == current_location:
+                        current_location_obs[variable_code] = obs_data
+                    else:
+                        # Buffer this observation for next location batch
+                        var_data['observations'].insert(0, obs_data)
+                
+                # Process all observations for the current location
+                if current_location and current_location_obs:
+                    lat, lon = current_location
+                    
+                    # Create location geometry once
+                    location_uri = rdf_builder.create_location_geometry(lat, lon)
+                    
+                    # Create observations for all variables at this location
+                    for variable_code, obs_data in current_location_obs.items():
+                        var_data = variable_data_iterators[variable_code]
+                        
+                        # Create observation with pre-created location
+                        rdf_builder.create_observation(
+                            variable_code=variable_code,
+                            lat=obs_data['lat'],
+                            lon=obs_data['lon'],
+                            timestamp=obs_data['timestamp'],
+                            value=obs_data['value'],
+                            dataset_uri=var_data['dataset_uri'],
+                            location_uri=location_uri
+                        )
+                        
+                        total_observations += 1
+                        
+                        # Track per-location observations
+                        if location_key not in location_observation_count:
+                            location_observation_count[location_key] = 0
+                        location_observation_count[location_key] += 1
+                    
+                    location_count += 1
+                    
+                    # Progress logging
+                    if total_observations % 10000 == 0:
+                        logger.info(f"  Processed {total_observations:,} total observations ({location_count} locations)...")
+            
+            # Close all readers
+            for reader in readers.values():
+                reader.__exit__(None, None, None)
+            
+            # Determine which variables had observations
+            for variable_code, var_data in variable_data_iterators.items():
+                # Check if this variable was part of any observations
+                # (Simple check: was dataset created and observations processed)
+                if var_data['ready'] or any(var_code == variable_code 
+                                             for var_code in variable_data_iterators.keys()):
+                    if variable_code not in variables_skipped:
+                        variables_processed.append(variable_code)
+            
             # Summary
             logger.info(f"✅ Total observations in batch: {total_observations:,}")
+            logger.info(f"✅ Total locations: {location_count:,}")
             logger.info(f"✅ Variables processed: {', '.join(variables_processed) if variables_processed else 'None'}")
             if variables_skipped:
                 logger.info(f"⚠️  Variables skipped: {', '.join(variables_skipped)}")

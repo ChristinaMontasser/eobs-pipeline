@@ -109,6 +109,46 @@ class RDFBuilder:
         logger.debug(f"Location referenced: {location_uri}")
         return location_uri
     
+    def create_location_geometry(self, lat: float, lon: float) -> URIRef:
+        """
+        Create location geometry node with WKT representation.
+        Called once per location to avoid redundant geometry triples.
+        
+        Args:
+            lat: Latitude in decimal degrees
+            lon: Longitude in decimal degrees
+            
+        Returns:
+            URIRef: Location URI with geometry and feature metadata added
+        """
+        location_uri = self.create_location(lat, lon)
+        
+        # Only create geometry if not already created
+        if (location_uri, GEO.hasGeometry, None) in self.graph:
+            return location_uri
+        
+        # Type: FeatureOfInterest (spatial location)
+        self.graph.add((location_uri, RDF.type, SOSA.FeatureOfInterest))
+        
+        # Geometry node with WKT representation
+        geometry_node = BNode()
+        self.graph.add((location_uri, GEO.hasGeometry, geometry_node))
+        self.graph.add((geometry_node, RDF.type, GEO.Geometry))
+        
+        # WKT Literal: POINT(longitude latitude)
+        wkt_literal = Literal(
+            f"POINT({lon} {lat})",
+            datatype=GEO.wktLiteral
+        )
+        self.graph.add((geometry_node, GEO.asWKT, wkt_literal))
+        
+        # Geographic coordinates (latitude, longitude)
+        self.graph.add((location_uri, GEO.lat, Literal(lat, datatype=XSD.double)))
+        self.graph.add((location_uri, GEO.lon, Literal(lon, datatype=XSD.double)))
+        
+        logger.debug(f"Created location geometry: {location_uri}")
+        return location_uri
+    
     def create_observation(
         self,
         variable_code: str,
@@ -116,7 +156,8 @@ class RDFBuilder:
         lon: float,
         timestamp: str,
         value: float,
-        dataset_uri: URIRef
+        dataset_uri: URIRef,
+        location_uri: Optional[URIRef] = None
     ) -> URIRef:
         """
         Create simplified SOSA observation matching target pattern.
@@ -128,6 +169,8 @@ class RDFBuilder:
             timestamp: ISO 8601 timestamp string
             value: Measured value
             dataset_uri: Parent dataset URI
+            location_uri: Pre-created location URI (optional). If provided, 
+                         geometry will be reused. If None, location is created.
             
         Returns:
             URIRef: Observation URI
@@ -138,7 +181,10 @@ class RDFBuilder:
         self.graph.add((obs_uri, RDF.type, SOSA.Observation))
         
         # hasFeatureOfInterest (spatial location with geo1: prefix)
-        location_uri = self.create_location(lat, lon)
+        # Reuse provided location_uri, or create if not provided
+        if location_uri is None:
+            location_uri = self.create_location(lat, lon)
+        
         self.graph.add((obs_uri, SOSA.hasFeatureOfInterest, location_uri))
         
         # hasResult (using QUDT for proper unit representation)
