@@ -12,8 +12,6 @@ This pipeline converts E-OBS v31.0e ensemble mean NetCDF files into semantic RDF
 - **qq**: Global Radiation (W/m²)
 - **rr**: Precipitation Amount (mm)
 - **tg**: Mean Temperature (°C)
-- **tn**: Minimum Temperature (°C)
-- **tx**: Maximum Temperature (°C)
 
 ## 🏗️ Architecture
 
@@ -97,7 +95,7 @@ python pipeline.py --start-year 1950 --end-year 2024 --batch-years 5
 
 ```bash
 python pipeline.py \
-  --variables tg tn tx \              # Process specific variables
+  --variables tg rr \                 # Process specific variables
   --start-year 2010 \                 # Start year
   --end-year 2020 \                   # End year
   --batch-years 3 \                   # Years per TTL file

@@ -73,7 +73,7 @@ python pipeline.py --start-year 2020 --end-year 2020
 python pipeline.py --start-year 2020 --end-year 2024
 
 # Specific variables
-python pipeline.py --variables tg tn tx --start-year 2015 --end-year 2024
+python pipeline.py --variables tg rr --start-year 2015 --end-year 2024
 ```
 
 **Output**: Generated `.ttl` files in `ttl/` directory with naming pattern `eobs_climate_kg_{year_start}_{year_end}_{timestamp}.ttl`
@@ -111,7 +111,7 @@ python pipeline.py --variables tg tn tx --start-year 2015 --end-year 2024
 | Option | Description | Default |
 |--------|-------------|---------|
 | `--test` | Run test mode (quick validation) | - |
-| `--variables` | Select specific variables (e.g., `tg tn tx`) | all |
+| `--variables` | Select specific variables (e.g., `tg rr`) | all |
 | `--start-year` | Starting year | 1950 |
 | `--end-year` | Ending year | 2024 |
 | `--batch-years` | Years per output file | 5 |
