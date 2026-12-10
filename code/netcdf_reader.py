@@ -203,7 +203,10 @@ class NetCDFReader:
             chunk_size: Number of observations per chunk
             
         Yields:
-            Dict: Observation data with keys: lat, lon, timestamp, value
+            Dict: Observation data with coordinates, grid index, timestamp, and value
+
+        Observations follow latitude-index then longitude-index order, with
+        timestamps emitted consecutively within each location.
         """
         # Filter by year range
         ds = self.filter_by_year_range(year_start, year_end)
@@ -252,6 +255,7 @@ class NetCDFReader:
                         observation = {
                             'lat': float(lat),
                             'lon': float(lon),
+                            'grid_index': (lat_idx_orig, lon_idx_orig),
                             'timestamp': timestamp,
                             'value': value
                         }
@@ -272,7 +276,7 @@ class NetCDFReader:
         if chunk_buffer:
             yield from chunk_buffer
         
-        logger.info(f"✅ Extracted {total_observations} valid observations")
+        logger.info(f"[OK] Extracted {total_observations} valid observations")
     
     def get_metadata(self) -> Dict[str, any]:
         """

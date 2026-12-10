@@ -43,7 +43,7 @@ Resources:
 - Sensors:      http://climate-kg.org/sensor/{variable}_sensor
 - Observations: http://climate-kg.org/observation/{variable}_{lat}_{lon}_{timestamp}
 - Locations:    http://climate-kg.org/location/grid_{lat}_{lon}
-- Datasets:     http://climate-kg.org/dataset/eobs_{variable}_{year_start}_{year_end}
+- Datasets:     http://climate-kg.org/dataset/collection_{year_start}_{year_end}
 - Properties:   http://vocab.nerc.ac.uk/standard_name/{cf_standard_name}
 ```
 
@@ -165,7 +165,7 @@ Every observation includes ALL mandatory properties:
     sosa:phenomenonTime "2020-01-01T00:00:00"^^xsd:dateTime ;
     
     # Dataset Linkage
-    dcterms:isPartOf <http://climate-kg.org/dataset/eobs_tg_2015_2019> .
+    dcterms:isPartOf <http://climate-kg.org/dataset/collection_2015_2019> .
 
 # Location with Complete Geometry
 <http://climate-kg.org/location/grid_52p00_4p50>
@@ -190,9 +190,9 @@ Every observation includes ALL mandatory properties:
     sosa:observes <http://vocab.nerc.ac.uk/standard_name/air_temperature> .
 
 # Dataset with Metadata
-<http://climate-kg.org/dataset/eobs_tg_2015_2019>
+<http://climate-kg.org/dataset/collection_2015_2019>
     a sosa:ObservationCollection, dcterms:Dataset ;
-    dcterms:title "E-OBS Mean Temperature Observations 2015-2019" ;
+    dcterms:title "E-OBS Climate Observations 2015-2019" ;
     dcterms:hasPart <http://climate-kg.org/observation/tg_52p00_4p50_20200101T000000> ;
     dcterms:source <https://www.ecad.eu/download/ensembles/download.php> .
 ```

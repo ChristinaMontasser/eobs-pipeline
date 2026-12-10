@@ -47,10 +47,10 @@ C:\Users\AmmarYousaf\Downloads\code\
 [✓] Python 3.9+ virtual environment (.venv)
 [✓] All dependencies installed (netCDF4, rdflib 7.x, xarray, numpy, pandas)
 [✓] 4 modular Python files (config, rdf_builder, netcdf_reader, pipeline)
-[✓] Simplified 8-prefix RDF model (cf, geo1, oboe, observation, qudt, sosa, unit, xsd)
+[✓] Simplified 9-prefix RDF model (cf, eobs, geo1, oboe, observation, qudt, sosa, unit, xsd)
 [✓] Production URI patterns (climate-kg.org domain, NO example.org)
 [✓] SOSA observation pattern (6 core properties)
-[✓] OBOE ObservationCollection (one per variable and year range)
+[✓] OBOE ObservationCollection (one per time batch across variables)
 [✓] Collection-based organization (sosa:hasMember linking)
 [✓] CF standard name alignment (direct CF URIs)
 [✓] Simplified sensor URIs (sosa:{variable}_sensor)
@@ -148,8 +148,8 @@ Example:
   eobs_climate_kg_2020_2024_20260414_163851.ttl
 
 Content Structure:
-  1. Prefix declarations (8 namespaces)
-  2. ObservationCollections (one per variable)
+  1. Prefix declarations (9 namespaces)
+  2. ObservationCollections (one per time batch)
   3. SOSA Observations (linked via sosa:hasMember)
 
 Typical Size:
@@ -160,9 +160,9 @@ Typical Size:
 Example RDF Pattern:
 
   # ObservationCollection
-  observation:eobs_tg_2020_2024 a oboe:ObservationCollection ;
+  eobs:collection_2020_2024 a oboe:ObservationCollection ;
       sosa:hasMember observation:tg_50p00_3p00_20200101T000000,
-                     observation:tg_50p00_3p00_20200102T000000,
+                     observation:rr_50p00_3p00_20200101T000000,
                      ... .
 
   # Individual Observation
@@ -340,7 +340,7 @@ cftime           1.6.4      Climate time coordinate handling
 🎯 SUCCESS CRITERIA - ALL MET ✅
 ================================================================================
 
-[✓] Simplified 8-prefix namespace model
+[✓] Simplified 9-prefix namespace model
 [✓] Every sosa:Observation has all 6 core properties
 [✓] oboe:ObservationCollection for grouping observations
 [✓] Observations linked to collections via sosa:hasMember

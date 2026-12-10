@@ -261,9 +261,9 @@ def get_location_uri(lat: float, lon: float) -> str:
     lon_str = f"{lon:.2f}".replace(".", "p").replace("-", "m")
     return f"{GEO1}grid_{lat_str}_{lon_str}"
 
-def get_dataset_uri(variable_code: str, year_start: int, year_end: int) -> str:
-    """Generate URI for dataset batch."""
-    return f"{OBSERVATION}eobs_{variable_code}_{year_start}_{year_end}"
+def get_dataset_uri(year_start: int, year_end: int) -> str:
+    """Generate URI for a batch-level observation collection."""
+    return f"{DATASET}collection_{year_start}_{year_end}"
 
 def get_property_uri(cf_standard_name: str) -> str:
     """Generate URI for observable property."""
@@ -274,6 +274,7 @@ def get_property_uri(cf_standard_name: str) -> str:
 # ============================================================================
 NAMESPACE_BINDINGS = {
     "cf": CF,
+    "eobs": DATASET,
     "geo1": GEO1,
     "observation": OBSERVATION,
     "qudt": QUDT,

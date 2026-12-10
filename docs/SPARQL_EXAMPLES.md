@@ -187,7 +187,7 @@ SELECT ?collection WHERE {
 }
 ```
 
-**Returns**: URIs of all collections (e.g., `observation:eobs_tg_2020_2024`)
+**Returns**: URIs of all collections (e.g., `eobs:collection_2020_2024`)
 
 ### 9. Count Observations in Each Collection
 
@@ -215,10 +215,11 @@ Retrieve all observations from a specific collection:
 PREFIX sosa: <http://www.w3.org/ns/sosa/>
 PREFIX oboe: <http://ecoinformatics.org/oboe/oboe.1.2/oboe-core.owl#>
 PREFIX observation: <http://climate-kg.org/observation/>
+PREFIX eobs: <http://climate-kg.org/dataset/>
 PREFIX qudt: <http://qudt.org/schema/qudt/>
 
 SELECT ?obs ?value ?time WHERE {
-    observation:eobs_tg_2020_2024 sosa:hasMember ?obs .
+    eobs:collection_2020_2024 sosa:hasMember ?obs .
     ?obs sosa:hasResult ?result ;
          sosa:resultTime ?time .
     ?result qudt:numericValue ?value .
@@ -227,7 +228,7 @@ ORDER BY ?time
 LIMIT 100
 ```
 
-**Returns**: First 100 observations from the temperature collection
+**Returns**: First 100 observations from the 2020-2024 batch collection
 
 ---
 

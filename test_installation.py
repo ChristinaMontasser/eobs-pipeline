@@ -15,9 +15,9 @@ print("\n1. Checking Python version...")
 python_version = sys.version_info
 print(f"   Python {python_version.major}.{python_version.minor}.{python_version.micro}")
 if python_version.major >= 3 and python_version.minor >= 9:
-    print("   ✅ Python version OK")
+    print("   [OK] Python version OK")
 else:
-    print("   ❌ Python 3.9+ required")
+    print("   [ERROR] Python 3.9+ required")
     sys.exit(1)
 
 # Test 2: Import dependencies
@@ -34,13 +34,13 @@ missing = []
 for module, name in dependencies.items():
     try:
         __import__(module)
-        print(f"   ✅ {name}")
+        print(f"   [OK] {name}")
     except ImportError:
-        print(f"   ❌ {name} - MISSING")
+        print(f"   [ERROR] {name} - MISSING")
         missing.append(name)
 
 if missing:
-    print(f"\n   ❌ Missing dependencies: {', '.join(missing)}")
+    print(f"\n   [ERROR] Missing dependencies: {', '.join(missing)}")
     print("   Run: pip install " + " ".join(missing))
     sys.exit(1)
 
@@ -55,9 +55,9 @@ required_dirs = {
 
 for name, path in required_dirs.items():
     if path.exists():
-        print(f"   ✅ {name}/ directory exists")
+        print(f"   [OK] {name}/ directory exists")
     else:
-        print(f"   ⚠️  {name}/ directory missing (will be created)")
+        print(f"   [WARN] {name}/ directory missing (will be created)")
 
 # Test 4: Check NetCDF files
 print("\n4. Checking NetCDF files...")
@@ -70,9 +70,9 @@ if netcdf_dir.exists():
         print(f"     - {nc_file.name} ({size_mb:.1f} MB)")
     
     if len(nc_files) == 0:
-        print("   ⚠️  No NetCDF files found")
+        print("   [WARN] No NetCDF files found")
 else:
-    print("   ⚠️  NetCDF directory not found")
+    print("   [WARN] NetCDF directory not found")
 
 # Test 5: Check module imports
 print("\n5. Checking pipeline modules...")
@@ -80,30 +80,30 @@ sys.path.insert(0, str(base_dir / 'code'))
 
 try:
     import config
-    print("   ✅ config.py")
+    print("   [OK] config.py")
 except Exception as e:
-    print(f"   ❌ config.py - {e}")
+    print(f"   [ERROR] config.py - {e}")
     sys.exit(1)
 
 try:
     import rdf_builder
-    print("   ✅ rdf_builder.py")
+    print("   [OK] rdf_builder.py")
 except Exception as e:
-    print(f"   ❌ rdf_builder.py - {e}")
+    print(f"   [ERROR] rdf_builder.py - {e}")
     sys.exit(1)
 
 try:
     import netcdf_reader
-    print("   ✅ netcdf_reader.py")
+    print("   [OK] netcdf_reader.py")
 except Exception as e:
-    print(f"   ❌ netcdf_reader.py - {e}")
+    print(f"   [ERROR] netcdf_reader.py - {e}")
     sys.exit(1)
 
 try:
     import pipeline
-    print("   ✅ pipeline.py")
+    print("   [OK] pipeline.py")
 except Exception as e:
-    print(f"   ❌ pipeline.py - {e}")
+    print(f"   [ERROR] pipeline.py - {e}")
     sys.exit(1)
 
 # Test 6: Test RDF graph creation
@@ -113,7 +113,8 @@ try:
     builder = RDFBuilder()
     
     # Test dataset creation
-    dataset_uri = builder.create_dataset('tg', 2020, 2020)
+    dataset_uri = builder.create_dataset(2020, 2020)
+    assert str(dataset_uri) == "http://climate-kg.org/dataset/collection_2020_2020"
     
     # Test observation creation
     obs_uri = builder.create_observation(
@@ -127,23 +128,23 @@ try:
     
     # Validate
     if builder.validate_observation(obs_uri):
-        print("   ✅ RDF graph creation successful")
+        print("   [OK] RDF graph creation successful")
         stats = builder.get_statistics()
         print(f"      Triples: {stats['total_triples']}")
         print(f"      Observations: {stats['observations']}")
     else:
-        print("   ❌ RDF validation failed")
+        print("   [ERROR] RDF validation failed")
         sys.exit(1)
         
 except Exception as e:
-    print(f"   ❌ RDF graph creation failed: {e}")
+    print(f"   [ERROR] RDF graph creation failed: {e}")
     import traceback
     traceback.print_exc()
     sys.exit(1)
 
 # Summary
 print("\n" + "=" * 80)
-print("✅ ALL TESTS PASSED - Pipeline is ready to use!")
+print("[OK] ALL TESTS PASSED - Pipeline is ready to use!")
 print("=" * 80)
 print("\nNext steps:")
 print("  1. Run test mode:    python code/pipeline.py --test")

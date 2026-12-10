@@ -113,7 +113,7 @@ if ttl_files:
     
     # Count observations
     obs_count = content.count('a sosa:Observation')
-    print(f"✅ Total observations: {obs_count:,}")
+    print(f"[OK] Total observations: {obs_count:,}")
     
     # Check for required patterns
     checks = {
@@ -130,28 +130,28 @@ if ttl_files:
         'qudt:numericValue': content.count('qudt:numericValue')
     }
     
-    print("\n✅ SOSA Pattern Completeness:")
+    print("\n[OK] SOSA Pattern Completeness:")
     for prop, count in checks.items():
-        status = "✅" if count >= obs_count else "❌"
+        status = "[OK]" if count >= obs_count else "[ERROR]"
         print(f"  {status} {prop:<35} {count:>8,} occurrences")
     
     # Check for example.org (should be 0)
     example_org_count = content.count('example.org')
-    print(f"\n✅ URI Validation:")
+    print(f"\n[OK] URI Validation:")
     if example_org_count == 0:
-        print(f"  ✅ No example.org URIs found")
+        print(f"  [OK] No example.org URIs found")
     else:
-        print(f"  ❌ Found {example_org_count} example.org URIs")
+        print(f"  [ERROR] Found {example_org_count} example.org URIs")
     
     # Count unique locations
     locations = len(re.findall(r'location:grid_[0-9mp]+_[0-9mp]+ a', content))
-    print(f"\n✅ Spatial Coverage:")
+    print(f"\n[OK] Spatial Coverage:")
     print(f"  Unique grid cells: {locations}")
     
     # Extract time range from observations
     timestamps = re.findall(r'(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})', content)
     if timestamps:
-        print(f"\n✅ Temporal Coverage:")
+        print(f"\n[OK] Temporal Coverage:")
         print(f"  First timestamp: {timestamps[0]}")
         print(f"  Last timestamp: {timestamps[-1]}")
         print(f"  Total timestamps: {len(set(timestamps))}")

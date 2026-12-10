@@ -39,19 +39,18 @@ class RDFBuilder:
         for prefix, namespace in NAMESPACE_BINDINGS.items():
             self.graph.bind(prefix, namespace)
     
-    def create_dataset(self, variable_code: str, year_start: int, year_end: int) -> URIRef:
+    def create_dataset(self, year_start: int, year_end: int) -> URIRef:
         """
         Create dataset resource (observation collection).
         
         Args:
-            variable_code: E-OBS variable code (e.g., 'tg', 'rr')
             year_start: Starting year of the batch
             year_end: Ending year of the batch
             
         Returns:
             URIRef: Dataset URI
         """
-        dataset_uri = URIRef(get_dataset_uri(variable_code, year_start, year_end))
+        dataset_uri = URIRef(get_dataset_uri(year_start, year_end))
         
         if dataset_uri in self.datasets_created:
             return dataset_uri
@@ -271,7 +270,7 @@ class RDFBuilder:
                 logger.error(f"Dataset {dataset} has no sosa:hasMember links")
                 return False
         
-        logger.info("✅ Graph validation passed!")
+        logger.info("[OK] Graph validation passed!")
         return True
     
     def get_statistics(self) -> Dict[str, int]:
@@ -299,7 +298,7 @@ class RDFBuilder:
         try:
             logger.info(f"Serializing graph to {output_path}...")
             self.graph.serialize(destination=output_path, format=format, encoding="utf-8")
-            logger.info(f"✅ Successfully wrote {output_path}")
+            logger.info(f"[OK] Successfully wrote {output_path}")
             return True
         except Exception as e:
             logger.error(f"Failed to serialize graph: {e}")

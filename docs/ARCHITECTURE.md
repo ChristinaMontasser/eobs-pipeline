@@ -110,9 +110,11 @@ The pipeline transforms NetCDF climate data into RDF/Turtle format through five 
 
 **RDF Creation Steps**:
 
-1. **Initialize Graph**: Create rdflib Graph with 8 namespace prefixes
-2. **Create ObservationCollections**: One collection per variable and year range
-3. **Create Observations**: For each data point, create:
+1. **Initialize Graph**: Create rdflib Graph with 9 namespace prefixes
+2. **Create ObservationCollection**: One collection per time batch across variables
+3. **Align Locations**: Validate sampled grid order and merge ordered location groups
+   across variables, retaining all timestamps and allowing missing locations
+4. **Create Observations**: For each data point, create:
    - Observation URI (unique per location + timestamp)
    - Link to sensor (one sensor per variable)
    - Link to observed property (CF standard name)
@@ -174,7 +176,7 @@ The pipeline transforms NetCDF climate data into RDF/Turtle format through five 
 **Purpose**: Central configuration for namespaces, URI patterns, and variable mappings
 
 **Key Components**:
-- Namespace definitions (8 prefixes)
+- Namespace definitions (9 prefixes)
 - URI generation functions
 - Variable to CF standard name mappings
 - CF standard name to QUDT unit mappings
@@ -197,7 +199,7 @@ The pipeline transforms NetCDF climate data into RDF/Turtle format through five 
 
 **Key Functions**:
 - `create_graph()`: Initialize graph with namespaces
-- `add_observation_collection(graph, variable, year_start, year_end)`: Create collection
+- `create_dataset(year_start, year_end)`: Create the batch collection
 - `add_observation(graph, variable, lat, lon, timestamp, value)`: Add single observation
 - `validate_graph(graph)`: Validate RDF structure
 

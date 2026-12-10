@@ -17,8 +17,8 @@ This GitHub repository documents only the transformation pipeline into RDF. To s
 ### Key Features
 
 ✅ W3C SOSA/SSN ontology patterns  
-✅ Streamlined 8-prefix namespace design  
-✅ Observation collections by variable and time period  
+✅ Streamlined 9-prefix namespace design\
+✅ Observation collections by time batch across variables\
 ✅ CF Standard Names alignment  
 ✅ Scalable multi-year, multi-variable processing  
 ✅ Production URIs (climate-kg.org domain)  

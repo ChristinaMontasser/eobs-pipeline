@@ -6,10 +6,11 @@ This document describes the RDF model, ontology patterns, URI schemes, and desig
 
 ## 🌐 Namespace Prefixes
 
-The pipeline uses a simplified 8-prefix namespace design for clarity and efficiency:
+The pipeline uses a simplified 9-prefix namespace design for clarity and efficiency:
 
 ```turtle
 @prefix cf: <http://vocab.nerc.ac.uk/standard_name/> .
+@prefix eobs: <http://climate-kg.org/dataset/> .
 @prefix geo1: <http://www.w3.org/2003/01/geo/wgs84_pos#> .
 @prefix oboe: <http://ecoinformatics.org/oboe/oboe.1.2/oboe-core.owl#> .
 @prefix observation: <http://climate-kg.org/observation/> .
@@ -24,9 +25,10 @@ The pipeline uses a simplified 8-prefix namespace design for clarity and efficie
 | Prefix | Namespace | Purpose |
 |--------|-----------|---------|
 | `cf` | CF Standard Names | Observed properties (climate variables) |
+| `eobs` | Climate-KG Datasets | Batch-level observation collections |
 | `geo1` | WGS84 Geo Positioning | Geographic locations (grid cells) |
 | `oboe` | OBOE Core Ontology | Observation collections |
-| `observation` | Climate-KG Observations | Observation and collection instances |
+| `observation` | Climate-KG Observations | Observation instances |
 | `qudt` | QUDT Schema | Quantity values and measurements |
 | `sosa` | SOSA/SSN Ontology | Observations, sensors, and sensing patterns |
 | `unit` | QUDT Units | Measurement units |
@@ -52,15 +54,17 @@ The pipeline uses a simplified 8-prefix namespace design for clarity and efficie
 
 ### ObservationCollection URIs
 
-**Pattern**: `observation:eobs_{var}_{year_start}_{year_end}`
+**Pattern**: `eobs:collection_{year_start}_{year_end}`
 
-**Example**: `observation:eobs_tg_2020_2024`
+**Example**: `eobs:collection_2020_2024`
 
 **Components**:
-- `eobs`: Dataset identifier (E-OBS)
-- `{var}`: Variable code
+- `eobs`: `http://climate-kg.org/dataset/`
+- `collection`: Identifies this resource as a time-batch collection
 - `{year_start}`: First year in collection
 - `{year_end}`: Last year in collection
+
+Each time batch has one collection across all variables; variable codes remain in observation URIs.
 
 ### Sensor URIs
 
@@ -190,35 +194,27 @@ Observations are grouped into collections using the OBOE (Extensible Observation
 ### Collection Structure
 
 ```turtle
-observation:eobs_tg_2020_2024 a oboe:ObservationCollection ;
+eobs:collection_2020_2024 a oboe:ObservationCollection ;
     sosa:hasMember observation:tg_50p00_3p00_20200101T000000,
-                   observation:tg_50p00_3p00_20200102T000000,
-                   observation:tg_50p00_3p00_20200103T000000,
+                   observation:rr_50p00_3p00_20200101T000000,
                    ... .
 ```
 
 ### Purpose
 
-- **Organization**: Group all observations for a variable and time period
+- **Organization**: Group all observations for a time batch, across variables
 - **Discovery**: Enable queries to find all observations in a collection
 - **Metadata**: Potential anchor point for collection-level metadata (not currently used)
 
-### One Collection Per Variable
+### One Collection Per Batch
 
-For each variable in the processed batch, one collection is created:
+One collection is created for the entire processed batch. It can contain members for multiple variables:
 
 ```turtle
-# Temperature collection
-observation:eobs_tg_2020_2024 a oboe:ObservationCollection ;
-    sosa:hasMember <temperature observations> .
-
-# Precipitation collection
-observation:eobs_rr_2020_2024 a oboe:ObservationCollection ;
-    sosa:hasMember <precipitation observations> .
-
-# Wind speed collection
-observation:eobs_fg_2020_2024 a oboe:ObservationCollection ;
-    sosa:hasMember <wind speed observations> .
+eobs:collection_2020_2024 a oboe:ObservationCollection ;
+    sosa:hasMember <temperature observations>,
+                   <precipitation observations>,
+                   <wind speed observations> .
 ```
 
 ---
@@ -227,7 +223,7 @@ observation:eobs_fg_2020_2024 a oboe:ObservationCollection ;
 
 ### 1. Minimal Prefixes
 
-**Principle**: Use only essential namespaces (8 total)
+**Principle**: Use only essential namespaces (9 total)
 
 **Rationale**:
 - Reduces cognitive load for users
@@ -318,10 +314,10 @@ geo1:grid_50p00_3p50
 
 ### 6. Collection-Based Organization
 
-**Principle**: Group observations by variable and time period
+**Principle**: Group observations by time batch, across variables
 
 **Implementation**:
-- One `oboe:ObservationCollection` per variable per batch
+- One `oboe:ObservationCollection` per batch
 - All observations linked via `sosa:hasMember`
 
 **Benefits**:
@@ -353,6 +349,7 @@ Here's a complete example showing one observation and its collection:
 
 ```turtle
 @prefix cf: <http://vocab.nerc.ac.uk/standard_name/> .
+@prefix eobs: <http://climate-kg.org/dataset/> .
 @prefix geo1: <http://www.w3.org/2003/01/geo/wgs84_pos#> .
 @prefix oboe: <http://ecoinformatics.org/oboe/oboe.1.2/oboe-core.owl#> .
 @prefix observation: <http://climate-kg.org/observation/> .
@@ -362,11 +359,11 @@ Here's a complete example showing one observation and its collection:
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 # ============================================================
-# ObservationCollection for mean temperature (2020-2024)
+# ObservationCollection for all variables (2020-2024)
 # ============================================================
-observation:eobs_tg_2020_2024 a oboe:ObservationCollection ;
+eobs:collection_2020_2024 a oboe:ObservationCollection ;
     sosa:hasMember observation:tg_50p00_3p00_20200101T000000,
-                   observation:tg_50p00_3p00_20200102T000000 .
+                   observation:rr_50p00_3p00_20200101T000000 .
 
 # ============================================================
 # Individual Observation: Temperature on Jan 1, 2020

@@ -53,7 +53,7 @@ C:\Users\AmmarYousaf\Downloads\code\
 ## ✅ What's Working
 
 ### 1. **Simplified RDF Model**
-- ✅ 8-prefix namespace design (cf, geo1, oboe, observation, qudt, sosa, unit, xsd)
+- ✅ 9-prefix namespace design (cf, eobs, geo1, oboe, observation, qudt, sosa, unit, xsd)
 - ✅ OBOE ObservationCollection for grouping observations
 - ✅ Streamlined SOSA observation pattern (6 core properties)
 - ✅ No metadata overhead - focus on core data
@@ -149,6 +149,7 @@ python code/pipeline.py --start-year 2020 --end-year 2024
 @prefix cf: <http://vocab.nerc.ac.uk/standard_name/> .
 @prefix geo1: <http://www.w3.org/2003/01/geo/wgs84_pos#> .
 @prefix oboe: <http://ecoinformatics.org/oboe/oboe.1.2/oboe-core.owl#> .
+@prefix eobs: <http://climate-kg.org/dataset/> .
 @prefix observation: <http://climate-kg.org/observation/> .
 @prefix qudt: <http://qudt.org/schema/qudt/> .
 @prefix sosa: <http://www.w3.org/ns/sosa/> .
@@ -156,9 +157,9 @@ python code/pipeline.py --start-year 2020 --end-year 2024
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 # ObservationCollection
-observation:eobs_tg_2020_2024 a oboe:ObservationCollection ;
+eobs:collection_2020_2024 a oboe:ObservationCollection ;
     sosa:hasMember observation:tg_50p00_3p00_20200101T000000,
-                   observation:tg_50p00_3p00_20200102T000000,
+                   observation:rr_50p00_3p00_20200101T000000,
                    ... .
 
 # Individual Observation

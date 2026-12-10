@@ -48,7 +48,7 @@
 │    (Turtle serialization)      │
 │    Size: ~4 MB per batch       │
 │    Contains: ~10K observations │
-│    Format: 8-prefix model      │
+│    Format: 9-prefix model      │
 └────────────────────────────────┘
 ```
 
@@ -132,6 +132,7 @@ Dataset {
 @prefix cf: <http://vocab.nerc.ac.uk/standard_name/> .
 @prefix geo1: <http://www.w3.org/2003/01/geo/wgs84_pos#> .
 @prefix oboe: <http://ecoinformatics.org/oboe/oboe.1.2/oboe-core.owl#> .
+@prefix eobs: <http://climate-kg.org/dataset/> .
 @prefix observation: <http://climate-kg.org/observation/> .
 @prefix qudt: <http://qudt.org/schema/qudt/> .
 @prefix sosa: <http://www.w3.org/ns/sosa/> .
@@ -139,8 +140,9 @@ Dataset {
 @prefix xsd: <http://www.w3.org/2001/XMLSchema#> .
 
 # ObservationCollection
-observation:eobs_tg_2020_2024 a oboe:ObservationCollection ;
-    sosa:hasMember observation:tg_50p00_3p00_20200101T000000 .
+eobs:collection_2020_2024 a oboe:ObservationCollection ;
+    sosa:hasMember observation:tg_50p00_3p00_20200101T000000,
+                   observation:rr_50p00_3p00_20200101T000000 .
 
 # Individual Observation
 observation:tg_50p00_3p00_20200101T000000 a sosa:Observation ;
@@ -184,19 +186,20 @@ NetCDF → TTL conversion typically expands file size by ~10x due to:
 
 ## Simplified RDF Model
 
-The pipeline uses a **minimal 8-prefix design** for clarity:
+The pipeline uses a **minimal 9-prefix design** for clarity:
 
 1. **cf**: Climate and Forecast standard names
-2. **geo1**: WGS84 geographic positions  
-3. **oboe**: Observation collections
-4. **observation**: Climate-kg.org observations and collections
-5. **qudt**: Quantity values and schemas
-6. **sosa**: Sensors and observations
-7. **unit**: QUDT unit vocabulary
-8. **xsd**: XML Schema datatypes
+2. **eobs**: Batch-level dataset and collection URIs
+3. **geo1**: WGS84 geographic positions
+4. **oboe**: Observation collections
+5. **observation**: Climate-kg.org observation instances
+6. **qudt**: Quantity values and schemas
+7. **sosa**: Sensors and observations
+8. **unit**: QUDT unit vocabulary
+9. **xsd**: XML Schema datatypes
 
 **Key Design Choices:**
-- Collections group observations (one per variable and time period)
+- Collections group observations (one per time batch across variables)
 - Sensors use sosa: prefix (not separate namespace)
 - Locations use geo1: prefix (not separate namespace)
 - No spatial geometry triples (location URIs are references only)

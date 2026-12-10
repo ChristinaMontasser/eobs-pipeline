@@ -346,7 +346,7 @@ If you discover a security vulnerability, please:
 ### v1.0.0 (April 2026) - Production Release
 
 **Major Features**:
-- Simplified 8-prefix RDF model
+- Simplified 9-prefix RDF model
 - OBOE ObservationCollection support
 - Streamlined SOSA observation pattern
 - Merged variable processing (one file per time batch)
@@ -425,7 +425,7 @@ This pipeline was developed with support from:
 ### Design Trade-offs
 
 **Simplicity vs. Completeness**:
-- Chose minimal 8-prefix model for clarity
+- Chose minimal 9-prefix model for clarity
 - Could add more ontologies for richer semantics
 - Current design prioritizes ease of use
 

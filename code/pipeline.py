@@ -7,9 +7,11 @@ import logging
 import sys
 from pathlib import Path
 from datetime import datetime
-from typing import List, Optional, Tuple
+from typing import Any, Dict, Iterator, List, Optional, Tuple
 import time
 import subprocess
+
+import numpy as np
 
 from config import (
     NETCDF_FILES, VARIABLE_MAPPINGS, OUTPUT_DIR,
@@ -105,6 +107,85 @@ class ClimateKGPipeline:
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
         filename = f"eobs_climate_kg_{year_start}_{year_end}_{timestamp}.ttl"
         return filename
+
+    @staticmethod
+    def _iter_location_groups(
+        observations: Iterator[Dict[str, Any]],
+        variable_code: str
+    ) -> Iterator[Tuple[Tuple[int, int], List[Dict[str, Any]]]]:
+        """Group consecutive observations by sampled grid index and verify order."""
+        current_index = None
+        current_observations = []
+
+        for observation in observations:
+            grid_index = tuple(observation['grid_index'])
+            if current_index is None:
+                current_index = grid_index
+                current_observations.append(observation)
+            elif grid_index == current_index:
+                current_observations.append(observation)
+            else:
+                if grid_index < current_index:
+                    raise ValueError(
+                        f"{variable_code} observations are out of grid order: "
+                        f"{grid_index} follows {current_index}"
+                    )
+                yield current_index, current_observations
+                current_index = grid_index
+                current_observations = [observation]
+
+        if current_index is not None:
+            yield current_index, current_observations
+
+    @staticmethod
+    def _merge_location_groups(
+        group_iterators: Dict[
+            str,
+            Iterator[Tuple[Tuple[int, int], List[Dict[str, Any]]]]
+        ]
+    ) -> Iterator[Tuple[Tuple[int, int], Dict[str, List[Dict[str, Any]]]]]:
+        """Merge ordered location groups, allowing any stream to skip locations."""
+        pending_groups = {}
+        for variable_code, groups in group_iterators.items():
+            try:
+                pending_groups[variable_code] = next(groups)
+            except StopIteration:
+                continue
+
+        while pending_groups:
+            next_index = min(group[0] for group in pending_groups.values())
+            matching_groups = {
+                variable_code: group[1]
+                for variable_code, group in pending_groups.items()
+                if group[0] == next_index
+            }
+            matching_variables = list(matching_groups)
+            yield next_index, matching_groups
+
+            for variable_code in matching_variables:
+                try:
+                    pending_groups[variable_code] = next(group_iterators[variable_code])
+                except StopIteration:
+                    del pending_groups[variable_code]
+
+    @staticmethod
+    def _validate_sampled_grid(
+        reference_grid: Tuple[np.ndarray, np.ndarray],
+        candidate_grid: Tuple[np.ndarray, np.ndarray],
+        reference_variable: str,
+        candidate_variable: str
+    ) -> None:
+        """Require identical sampled coordinate arrays, including their order."""
+        for coordinate_name, reference, candidate in zip(
+            ('latitude', 'longitude'),
+            reference_grid,
+            candidate_grid
+        ):
+            if not np.array_equal(reference, candidate):
+                raise ValueError(
+                    f"Sampled {coordinate_name} coordinates or order for "
+                    f"{candidate_variable} do not match {reference_variable}"
+                )
     
     def process_merged_batch(
         self,
@@ -128,26 +209,28 @@ class ClimateKGPipeline:
         logger.info("=" * 80)
         
         start_time = time.time()
+        readers = {}
         
         try:
             # Initialize single RDF builder for the entire batch
             rdf_builder = RDFBuilder()
             
             total_observations = 0
-            variables_processed = []
+            variables_with_observations = set()
             variables_skipped = []
             
             # Optimization: Process all variables simultaneously at each location
             # This creates location geometry once and reuses it across all observations
             # First, initialize NetCDF readers for all variables
-            readers = {}
             variable_data_iterators = {}
+            reference_grid = None
+            reference_variable = None
             
             for variable_code in self.variables:
                 # Check if variable has data for this period
                 var_start_year = VARIABLE_START_YEARS.get(variable_code, START_YEAR)
                 if year_end < var_start_year:
-                    logger.warning(f"  ⚠️  Skipping {variable_code} - no data before {var_start_year}")
+                    logger.warning(f"  [WARN] Skipping {variable_code} - no data before {var_start_year}")
                     variables_skipped.append(variable_code)
                     continue
                 
@@ -155,10 +238,9 @@ class ClimateKGPipeline:
                 actual_start = max(year_start, var_start_year)
                 
                 try:
-                    # Create dataset for this variable
+                    # All variables in this batch share one collection
                     var_dataset_uri = rdf_builder.create_dataset(
-                        variable_code,
-                        actual_start,
+                        year_start,
                         year_end
                     )
                     
@@ -166,128 +248,91 @@ class ClimateKGPipeline:
                     reader = NetCDFReader(variable_code)
                     readers[variable_code] = reader
                     
-                    # Create iterator for this variable's observations
-                    variable_data_iterators[variable_code] = {
-                        'reader': reader,
-                        'dataset_uri': var_dataset_uri,
-                        'iterator': reader.extract_observations(
+                except FileNotFoundError as e:
+                    logger.warning(f"  [WARN] NetCDF file not found for {variable_code}: {e}")
+                    variables_skipped.append(variable_code)
+                    continue
+                except Exception as e:
+                    logger.error(f"  [ERROR] Error initializing {variable_code}: {e}")
+                    variables_skipped.append(variable_code)
+                    continue
+
+                sampled_grid = reader.sample_spatial_grid(self.spatial_sample)
+                if reference_grid is None:
+                    reference_grid = sampled_grid
+                    reference_variable = variable_code
+                else:
+                    self._validate_sampled_grid(
+                        reference_grid,
+                        sampled_grid,
+                        reference_variable,
+                        variable_code
+                    )
+
+                variable_data_iterators[variable_code] = {
+                    'dataset_uri': var_dataset_uri,
+                    'iterator': self._iter_location_groups(
+                        reader.extract_observations(
                             year_start=actual_start,
                             year_end=year_end,
                             spatial_sample=self.spatial_sample
                         ),
-                        'observations': [],
-                        'ready': True
-                    }
-                    
-                except FileNotFoundError as e:
-                    logger.warning(f"  ⚠️  NetCDF file not found for {variable_code}: {e}")
-                    variables_skipped.append(variable_code)
-                    continue
-                except Exception as e:
-                    logger.error(f"  ❌ Error initializing {variable_code}: {e}")
-                    variables_skipped.append(variable_code)
-                    continue
+                        variable_code
+                    )
+                }
             
-            # Process observations by location, iterating through all variables simultaneously
-            location_cache = {}  # Cache location URIs by (lat, lon)
-            location_observation_count = {}
-            
-            # Iterate through observations, grouping by location
-            processing_complete = False
+            group_iterators = {
+                variable_code: var_data['iterator']
+                for variable_code, var_data in variable_data_iterators.items()
+            }
             location_count = 0
-            
-            while not processing_complete:
-                processing_complete = True
-                current_location = None
-                current_location_obs = {}
-                
-                # Try to get one observation from each active variable iterator
-                for variable_code, var_data in variable_data_iterators.items():
-                    if not var_data['ready']:
-                        continue
-                    
-                    # Get buffered observation or fetch new one
-                    if var_data['observations']:
-                        obs_data = var_data['observations'].pop(0)
-                    else:
-                        try:
-                            obs_data = next(var_data['iterator'])
-                            processing_complete = False
-                        except StopIteration:
-                            var_data['ready'] = False
-                            continue
-                    
-                    # Track location
-                    location_key = (round(obs_data['lat'], 2), round(obs_data['lon'], 2))
-                    
-                    if current_location is None:
-                        current_location = location_key
-                    
-                    # Store observation for this location
-                    if location_key == current_location:
-                        current_location_obs[variable_code] = obs_data
-                    else:
-                        # Buffer this observation for next location batch
-                        var_data['observations'].insert(0, obs_data)
-                
-                # Process all observations for the current location
-                if current_location and current_location_obs:
-                    lat, lon = current_location
-                    
-                    # Create location geometry once
-                    location_uri = rdf_builder.create_location_geometry(lat, lon)
-                    
-                    # Create observations for all variables at this location
-                    for variable_code, obs_data in current_location_obs.items():
-                        var_data = variable_data_iterators[variable_code]
-                        
-                        # Create observation with pre-created location
+            for _, location_groups in self._merge_location_groups(group_iterators):
+                first_observation = next(iter(location_groups.values()))[0]
+                location_key = (
+                    round(first_observation['lat'], 2),
+                    round(first_observation['lon'], 2)
+                )
+                location_uri = rdf_builder.create_location_geometry(*location_key)
+
+                for variable_code, observations in location_groups.items():
+                    variables_with_observations.add(variable_code)
+                    dataset_uri = variable_data_iterators[variable_code]['dataset_uri']
+
+                    for observation in observations:
                         rdf_builder.create_observation(
                             variable_code=variable_code,
-                            lat=obs_data['lat'],
-                            lon=obs_data['lon'],
-                            timestamp=obs_data['timestamp'],
-                            value=obs_data['value'],
-                            dataset_uri=var_data['dataset_uri'],
+                            lat=observation['lat'],
+                            lon=observation['lon'],
+                            timestamp=observation['timestamp'],
+                            value=observation['value'],
+                            dataset_uri=dataset_uri,
                             location_uri=location_uri
                         )
-                        
                         total_observations += 1
-                        
-                        # Track per-location observations
-                        if location_key not in location_observation_count:
-                            location_observation_count[location_key] = 0
-                        location_observation_count[location_key] += 1
-                    
-                    location_count += 1
-                    
-                    # Progress logging
-                    if total_observations % 10000 == 0:
-                        logger.info(f"  Processed {total_observations:,} total observations ({location_count} locations)...")
-            
-            # Close all readers
-            for reader in readers.values():
-                reader.__exit__(None, None, None)
-            
-            # Determine which variables had observations
-            for variable_code, var_data in variable_data_iterators.items():
-                # Check if this variable was part of any observations
-                # (Simple check: was dataset created and observations processed)
-                if var_data['ready'] or any(var_code == variable_code 
-                                             for var_code in variable_data_iterators.keys()):
-                    if variable_code not in variables_skipped:
-                        variables_processed.append(variable_code)
+
+                        if total_observations % 10000 == 0:
+                            logger.info(
+                                f"  Processed {total_observations:,} total observations "
+                                f"({location_count + 1} locations)..."
+                            )
+
+                location_count += 1
+
+            variables_processed = [
+                variable_code for variable_code in self.variables
+                if variable_code in variables_with_observations
+            ]
             
             # Summary
-            logger.info(f"✅ Total observations in batch: {total_observations:,}")
-            logger.info(f"✅ Total locations: {location_count:,}")
-            logger.info(f"✅ Variables processed: {', '.join(variables_processed) if variables_processed else 'None'}")
+            logger.info(f"[OK] Total observations in batch: {total_observations:,}")
+            logger.info(f"[OK] Total locations: {location_count:,}")
+            logger.info(f"[OK] Variables processed: {', '.join(variables_processed) if variables_processed else 'None'}")
             if variables_skipped:
-                logger.info(f"⚠️  Variables skipped: {', '.join(variables_skipped)}")
+                logger.info(f"[WARN] Variables skipped: {', '.join(variables_skipped)}")
             
             # Skip if no observations at all
             if total_observations == 0:
-                logger.warning(f"⚠️  No observations for batch ({year_start}-{year_end}) - skipping")
+                logger.warning(f"[WARN] No observations for batch ({year_start}-{year_end}) - skipping")
                 return None
             
             # Get statistics
@@ -298,7 +343,7 @@ class ClimateKGPipeline:
             if VALIDATION_ENABLED:
                 logger.info("Validating merged RDF graph...")
                 if not rdf_builder.validate_graph():
-                    logger.error("❌ Graph validation failed!")
+                    logger.error("[ERROR] Graph validation failed!")
                     return None
             
             # Generate output filename
@@ -311,7 +356,7 @@ class ClimateKGPipeline:
             # Serialize to Turtle
             logger.info(f"Serializing merged batch to {output_filename}...")
             if not rdf_builder.serialize(str(output_path)):
-                logger.error("❌ Serialization failed!")
+                logger.error("[ERROR] Serialization failed!")
                 return None
             
             # Get file size
@@ -321,14 +366,14 @@ class ClimateKGPipeline:
             # Validate with rapper if enabled
             if VALIDATE_WITH_RAPPER:
                 if not self.validate_with_rapper(output_path):
-                    logger.warning("⚠️  Rapper validation failed (continuing anyway)")
+                    logger.warning("[WARN] Rapper validation failed (continuing anyway)")
             
             # Calculate performance metrics
             elapsed_time = time.time() - start_time
             obs_per_second = total_observations / elapsed_time if elapsed_time > 0 else 0
             
             logger.info("=" * 80)
-            logger.info(f"✅ SUCCESS: MERGED BATCH ({year_start}-{year_end})")
+            logger.info(f"[OK] SUCCESS: MERGED BATCH ({year_start}-{year_end})")
             logger.info(f"Variables included: {', '.join(variables_processed)}")
             logger.info(f"Processing time: {elapsed_time:.2f} seconds")
             logger.info(f"Performance: {obs_per_second:.0f} observations/second")
@@ -338,9 +383,12 @@ class ClimateKGPipeline:
             return output_path
         
         except Exception as e:
-            logger.error(f"❌ FAILED: MERGED BATCH ({year_start}-{year_end})")
+            logger.error(f"[ERROR] FAILED: MERGED BATCH ({year_start}-{year_end})")
             logger.error(f"Error: {e}", exc_info=True)
             return None
+        finally:
+            for reader in readers.values():
+                reader.close()
     
     def process_variable_batch(
         self,
@@ -371,7 +419,6 @@ class ClimateKGPipeline:
             
             # Create dataset resource
             dataset_uri = rdf_builder.create_dataset(
-                variable_code,
                 year_start,
                 year_end
             )
@@ -404,11 +451,11 @@ class ClimateKGPipeline:
                     if observation_count % 10000 == 0:
                         logger.info(f"Processed {observation_count:,} observations...")
                 
-                logger.info(f"✅ Created {observation_count:,} observations")
+                logger.info(f"[OK] Created {observation_count:,} observations")
             
             # Skip if no observations (data not available for this period)
             if observation_count == 0:
-                logger.warning(f"⚠️  No observations for {variable_code} ({year_start}-{year_end}) - skipping (data may not be available for this period)")
+                logger.warning(f"[WARN] No observations for {variable_code} ({year_start}-{year_end}) - skipping (data may not be available for this period)")
                 return None
             
             # Get statistics
@@ -419,7 +466,7 @@ class ClimateKGPipeline:
             if VALIDATION_ENABLED:
                 logger.info("Validating RDF graph...")
                 if not rdf_builder.validate_graph():
-                    logger.error("❌ Graph validation failed!")
+                    logger.error("[ERROR] Graph validation failed!")
                     return None
             
             # Generate output filename
@@ -433,7 +480,7 @@ class ClimateKGPipeline:
             # Serialize to Turtle
             logger.info(f"Serializing to {output_filename}...")
             if not rdf_builder.serialize(str(output_path)):
-                logger.error("❌ Serialization failed!")
+                logger.error("[ERROR] Serialization failed!")
                 return None
             
             # Get file size
@@ -443,14 +490,14 @@ class ClimateKGPipeline:
             # Validate with rapper if enabled
             if VALIDATE_WITH_RAPPER:
                 if not self.validate_with_rapper(output_path):
-                    logger.warning("⚠️  Rapper validation failed (continuing anyway)")
+                    logger.warning("[WARN] Rapper validation failed (continuing anyway)")
             
             # Calculate performance metrics
             elapsed_time = time.time() - start_time
             obs_per_second = observation_count / elapsed_time if elapsed_time > 0 else 0
             
             logger.info("=" * 80)
-            logger.info(f"✅ SUCCESS: {variable_code.upper()} ({year_start}-{year_end})")
+            logger.info(f"[OK] SUCCESS: {variable_code.upper()} ({year_start}-{year_end})")
             logger.info(f"Processing time: {elapsed_time:.2f} seconds")
             logger.info(f"Performance: {obs_per_second:.0f} observations/second")
             logger.info(f"Output: {output_path}")
@@ -459,7 +506,7 @@ class ClimateKGPipeline:
             return output_path
         
         except Exception as e:
-            logger.error(f"❌ FAILED: {variable_code.upper()} ({year_start}-{year_end})")
+            logger.error(f"[ERROR] FAILED: {variable_code.upper()} ({year_start}-{year_end})")
             logger.error(f"Error: {e}", exc_info=True)
             return None
     
@@ -483,10 +530,10 @@ class ClimateKGPipeline:
             )
             
             if result.returncode == 0:
-                logger.info("✅ Rapper validation passed")
+                logger.info("[OK] Rapper validation passed")
                 return True
             else:
-                logger.error(f"❌ Rapper validation failed: {result.stderr}")
+                logger.error(f"[ERROR] Rapper validation failed: {result.stderr}")
                 return False
         
         except FileNotFoundError:
@@ -638,18 +685,18 @@ def main():
     if args.test:
         output_file = pipeline.run_test(args.test_year)
         if output_file:
-            logger.info(f"✅ Test completed successfully: {output_file}")
+            logger.info(f"[OK] Test completed successfully: {output_file}")
             sys.exit(0)
         else:
-            logger.error("❌ Test failed")
+            logger.error("[ERROR] Test failed")
             sys.exit(1)
     else:
         output_files = pipeline.run()
         if output_files:
-            logger.info(f"✅ Pipeline completed successfully")
+            logger.info(f"[OK] Pipeline completed successfully")
             sys.exit(0)
         else:
-            logger.error("❌ Pipeline failed - no output files generated")
+            logger.error("[ERROR] Pipeline failed - no output files generated")
             sys.exit(1)
 
 
