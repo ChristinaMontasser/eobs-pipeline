@@ -160,6 +160,7 @@ NETCDF_FILES = {
     "qq": "qq_ens_mean_0.25deg_reg_v34.0e.nc",
     "rr": "rr_ens_mean_0.25deg_reg_v34.0e.nc",
     "tg": "tg_ens_mean_0.25deg_reg_v34.0e.nc",
+    "fg": "fg_ens_mean_0.25deg_reg_v34.0e.nc"
     #Removed tn and tx from the processing. 
 }
 
@@ -172,7 +173,7 @@ START_YEAR = 1950
 END_YEAR = 2024
 
 # List of all variables to process
-VARIABLES = ["hu", "pp", "qq", "rr", "tg"]
+VARIABLES = ["hu", "pp", "qq", "rr", "tg", "fg"]
 
 # Variable-specific start years (based on data availability)
 # Pipeline will dynamically skip variables with no data for a given batch
@@ -181,11 +182,12 @@ VARIABLE_START_YEARS = {
     'pp': 1950,
     'qq': 1950,
     'rr': 1950,
-    'tg': 1950
+    'tg': 1950,
+    "fg": 1950
 }
 
 # Spatial sampling configuration
-SPATIAL_SAMPLE_EVERY_N = 10  # Sample every Nth grid cell (1 = all cells)
+SPATIAL_SAMPLE_EVERY_N = 1  # Sample every Nth grid cell (1 = all cells)
 
 # Temporal range (None = all available data)
 TEMPORAL_START_DATE = None  # e.g., "1950-01-01"
