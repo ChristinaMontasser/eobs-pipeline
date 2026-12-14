@@ -18,7 +18,7 @@ from config import (
     YEARS_PER_BATCH, START_YEAR, END_YEAR,
     SPATIAL_SAMPLE_EVERY_N, VALIDATION_ENABLED,
     VALIDATE_WITH_RAPPER, LOG_LEVEL, LOG_FORMAT,
-    VARIABLES, VARIABLE_START_YEARS
+    VARIABLES, VARIABLE_START_YEARS, CHUNK_SIZE
 )
 from netcdf_reader import NetCDFReader
 from rdf_builder import RDFBuilder
@@ -92,7 +92,8 @@ class ClimateKGPipeline:
     def generate_output_filename(
         self,
         year_start: int,
-        year_end: int
+        year_end: int,
+        chunk_number: Optional[int] = None
     ) -> str:
         """
         Generate timestamped output filename for merged batch.
@@ -105,7 +106,10 @@ class ClimateKGPipeline:
             str: Output filename
         """
         timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"eobs_climate_kg_{year_start}_{year_end}_{timestamp}.ttl"
+        chunk_suffix = f"_part_{chunk_number:04d}" if chunk_number is not None else ""
+        filename = (
+            f"eobs_climate_kg_{year_start}_{year_end}{chunk_suffix}_{timestamp}.ttl"
+        )
         return filename
 
     @staticmethod
@@ -191,9 +195,9 @@ class ClimateKGPipeline:
         self,
         year_start: int,
         year_end: int
-    ) -> Optional[Path]:
+    ) -> List[Path]:
         """
-        Process a time batch with all available variables merged into one TTL file.
+        Process a time batch into bounded Turtle chunks with all variables merged.
         Uses optimized location-based processing: creates location geometry once,
         then reuses it across all variable observations at that location.
         
@@ -202,7 +206,7 @@ class ClimateKGPipeline:
             year_end: Ending year
             
         Returns:
-            Path: Output file path if successful, None otherwise
+            List[Path]: Generated chunk files, or an empty list on failure
         """
         logger.info("=" * 80)
         logger.info(f"Processing MERGED BATCH ({year_start}-{year_end})")
@@ -214,8 +218,12 @@ class ClimateKGPipeline:
         try:
             # Initialize single RDF builder for the entire batch
             rdf_builder = RDFBuilder()
+            rdf_builder.create_dataset(year_start, year_end)
             
             total_observations = 0
+            chunk_observations = 0
+            output_paths = []
+            chunk_number = 0
             variables_with_observations = set()
             variables_skipped = []
             
@@ -309,6 +317,7 @@ class ClimateKGPipeline:
                             location_uri=location_uri
                         )
                         total_observations += 1
+                        chunk_observations += 1
 
                         if total_observations % 10000 == 0:
                             logger.info(
@@ -317,6 +326,21 @@ class ClimateKGPipeline:
                             )
 
                 location_count += 1
+
+                if chunk_observations >= CHUNK_SIZE:
+                    output_path = self._write_merged_chunk(
+                        rdf_builder,
+                        year_start,
+                        year_end,
+                        chunk_number + 1
+                    )
+                    if output_path is None:
+                        return []
+                    output_paths.append(output_path)
+                    chunk_number += 1
+                    chunk_observations = 0
+                    rdf_builder = RDFBuilder()
+                    rdf_builder.create_dataset(year_start, year_end)
 
             variables_processed = [
                 variable_code for variable_code in self.variables
@@ -333,40 +357,18 @@ class ClimateKGPipeline:
             # Skip if no observations at all
             if total_observations == 0:
                 logger.warning(f"[WARN] No observations for batch ({year_start}-{year_end}) - skipping")
-                return None
-            
-            # Get statistics
-            stats = rdf_builder.get_statistics()
-            logger.info(f"Graph statistics: {stats}")
-            
-            # Validate graph
-            if VALIDATION_ENABLED:
-                logger.info("Validating merged RDF graph...")
-                if not rdf_builder.validate_graph():
-                    logger.error("[ERROR] Graph validation failed!")
-                    return None
-            
-            # Generate output filename
-            output_filename = self.generate_output_filename(
-                year_start,
-                year_end
-            )
-            output_path = OUTPUT_DIR / output_filename
-            
-            # Serialize to Turtle
-            logger.info(f"Serializing merged batch to {output_filename}...")
-            if not rdf_builder.serialize(str(output_path)):
-                logger.error("[ERROR] Serialization failed!")
-                return None
-            
-            # Get file size
-            file_size_mb = output_path.stat().st_size / (1024 * 1024)
-            logger.info(f"Output file size: {file_size_mb:.2f} MB")
-            
-            # Validate with rapper if enabled
-            if VALIDATE_WITH_RAPPER:
-                if not self.validate_with_rapper(output_path):
-                    logger.warning("[WARN] Rapper validation failed (continuing anyway)")
+                return []
+
+            if chunk_observations:
+                output_path = self._write_merged_chunk(
+                    rdf_builder,
+                    year_start,
+                    year_end,
+                    chunk_number + 1 if chunk_number else None
+                )
+                if output_path is None:
+                    return []
+                output_paths.append(output_path)
             
             # Calculate performance metrics
             elapsed_time = time.time() - start_time
@@ -377,18 +379,50 @@ class ClimateKGPipeline:
             logger.info(f"Variables included: {', '.join(variables_processed)}")
             logger.info(f"Processing time: {elapsed_time:.2f} seconds")
             logger.info(f"Performance: {obs_per_second:.0f} observations/second")
-            logger.info(f"Output: {output_path}")
+            logger.info(f"Output chunks: {len(output_paths)}")
             logger.info("=" * 80)
             
-            return output_path
+            return output_paths
         
         except Exception as e:
             logger.error(f"[ERROR] FAILED: MERGED BATCH ({year_start}-{year_end})")
             logger.error(f"Error: {e}", exc_info=True)
-            return None
+            return []
         finally:
             for reader in readers.values():
                 reader.close()
+
+    def _write_merged_chunk(
+        self,
+        rdf_builder: RDFBuilder,
+        year_start: int,
+        year_end: int,
+        chunk_number: Optional[int]
+    ) -> Optional[Path]:
+        """Validate and serialize the current bounded RDF graph."""
+        stats = rdf_builder.get_statistics()
+        logger.info(f"Graph chunk statistics: {stats}")
+
+        if VALIDATION_ENABLED and not rdf_builder.validate_graph():
+            logger.error("[ERROR] RDF graph chunk validation failed!")
+            return None
+
+        output_filename = self.generate_output_filename(
+            year_start,
+            year_end,
+            chunk_number
+        )
+        output_path = OUTPUT_DIR / output_filename
+        logger.info(f"Serializing RDF chunk to {output_filename}...")
+        if not rdf_builder.serialize(str(output_path)):
+            logger.error("[ERROR] RDF chunk serialization failed!")
+            return None
+
+        file_size_mb = output_path.stat().st_size / (1024 * 1024)
+        logger.info(f"Output chunk size: {file_size_mb:.2f} MB")
+        if VALIDATE_WITH_RAPPER and not self.validate_with_rapper(output_path):
+            logger.warning(f"[WARN] Rapper validation failed for {output_filename}")
+        return output_path
     
     def process_variable_batch(
         self,
@@ -568,13 +602,13 @@ class ClimateKGPipeline:
         
         # Process each time batch (all variables merged)
         for year_start, year_end in year_batches:
-            output_path = self.process_merged_batch(
+            output_paths = self.process_merged_batch(
                 year_start,
                 year_end
             )
             
-            if output_path:
-                output_files.append(output_path)
+            if output_paths:
+                output_files.extend(output_paths)
                 completed += 1
             else:
                 failed += 1
@@ -603,7 +637,7 @@ class ClimateKGPipeline:
         
         return output_files
     
-    def run_test(self, test_year: int = 2020) -> Optional[Path]:
+    def run_test(self, test_year: int = 2020) -> List[Path]:
         """
         Run a test with a single year of data (all variables merged).
         

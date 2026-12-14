@@ -106,16 +106,17 @@ python pipeline.py --variables tg tn tx  # Only temperature vars
 
 **Configuration** (in `config.py`):
 ```python
-CHUNK_SIZE = 10000          # Observations per chunk
+CHUNK_SIZE = 10000          # Approximate observations per RDF output chunk
 MAX_MEMORY_GB = 8          # Memory limit
 ```
 
 **Impact**:
-- Smaller chunks: Lower memory but more overhead
+- Smaller RDF chunks: Lower graph memory but more output files and overhead
 - Larger chunks: Faster but more memory
-- Default CHUNK_SIZE=10000 works well for most systems
+- Chunks flush only after a location is complete, so they may exceed the threshold by one location's observations.
+- Merged batches are written as multiple Turtle parts when the threshold is reached.
 
-**Recommendation**: Adjust CHUNK_SIZE based on available RAM
+**Recommendation**: Adjust CHUNK_SIZE based on available RAM and desired output-file count.
 
 ---
 

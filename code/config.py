@@ -194,10 +194,10 @@ TEMPORAL_START_DATE = None  # e.g., "1950-01-01"
 TEMPORAL_END_DATE = None    # e.g., "2024-12-31"
 
 # Performance tuning
-CHUNK_SIZE = 10000  # Number of observations per processing chunk
+CHUNK_SIZE = 10000  # Approximate observations per RDF output chunk
 MAX_MEMORY_GB = 8   # Maximum memory usage
 
-# Merge mode: One TTL file per time batch with all variables
+# Merge mode: All variables per time batch, split across RDF chunks as needed
 MERGE_VARIABLES_PER_BATCH = True
 
 # ============================================================================

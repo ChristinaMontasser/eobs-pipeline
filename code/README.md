@@ -375,7 +375,7 @@ START_YEAR = 1950
 END_YEAR = 2024
 
 # Performance tuning
-CHUNK_SIZE = 10000            # Observations per chunk
+CHUNK_SIZE = 10000            # Approximate observations per RDF output chunk
 MAX_MEMORY_GB = 8             # Max memory usage
 
 # Validation

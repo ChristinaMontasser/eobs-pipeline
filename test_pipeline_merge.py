@@ -182,7 +182,8 @@ class LocationMergeTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as output_dir:
             with patch("pipeline.NetCDFReader", FakeReader), \
                     patch("pipeline.OUTPUT_DIR", Path(output_dir)), \
-                    patch("pipeline.VALIDATE_WITH_RAPPER", False):
+                patch("pipeline.VALIDATE_WITH_RAPPER", False), \
+                patch("pipeline.CHUNK_SIZE", 2):
                 pipeline = ClimateKGPipeline(
                     variables=["hu", "pp"],
                     start_year=2020,
@@ -192,12 +193,14 @@ class LocationMergeTests(unittest.TestCase):
                 previous_disable = logging.root.manager.disable
                 logging.disable(logging.CRITICAL)
                 try:
-                    output_path = pipeline.process_merged_batch(2020, 2020)
+                    output_paths = pipeline.process_merged_batch(2020, 2020)
                 finally:
                     logging.disable(previous_disable)
 
-            self.assertIsNotNone(output_path)
-            graph = Graph().parse(output_path, format="turtle")
+            self.assertEqual(len(output_paths), 2)
+            graph = Graph()
+            for output_path in output_paths:
+                graph.parse(output_path, format="turtle")
             collection = URIRef(get_dataset_uri(2020, 2020))
             observations = set(graph.subjects(RDF.type, SOSA.Observation))
 
